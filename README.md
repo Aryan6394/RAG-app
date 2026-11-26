@@ -36,7 +36,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 | 💬 **Conversational Memory** | Multi-turn `/chat` endpoint with per-session history and optional Firestore persistence |
 | 🛡️ **Confidence & PII Guard** | Self-evaluating hallucination/grounding check + regex PII scrubbing (emails, phones, PAN, Aadhaar, SSN, cards) |
 | 📄 **Document Ingestion** | Automated loading (PDF, TXT, MD, URL), recursive chunking, SHA-256 deduplication, and batch embedding |
-| 🤖 **Gemini Integration** | `gemini-1.5-flash` for generation + `text-embedding-004` for embeddings (100% free tier) |
+| 🤖 **Gemini Integration** | `gemini-2.5-flash` for generation + `gemini-embedding-001` for embeddings (100% free tier) |
 | 🔥 **Firestore Vector Store** | No separate vector DB — Firestore handles metadata, vectors, feedback, and sessions natively |
 | 🎨 **Streamlit Chat UI** | Interactive web UI with document upload, feature toggles, confidence badges, and 👍/👎 feedback |
 | 📊 **Analytics & Feedback** | Token usage tracking (`/analytics`) and user feedback stats (`/feedback/stats`) |
@@ -53,7 +53,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 │                                                                 │
 │  ┌──────────┐    ┌─────────────┐    ┌──────────────────────┐   │
 │  │  Source   │───▶│   Chunker   │───▶│  Gemini Embeddings   │   │
-│  │ Documents │    │ (recursive  │    │  text-embedding-004  │   │
+│  │ Documents │    │ (recursive  │    │  gemini-embedding-001  │   │
 │  │ PDF / TXT │    │  splitter)  │    │  (768-dim vectors)   │   │
 │  └──────────┘    └─────────────┘    └──────────┬───────────┘   │
 │                                                 │               │
@@ -69,7 +69,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 │  └──────────┘    └─────────────┘    └──────────┬───────────┘   │
 │                                                 │               │
 │                                      ┌──────────▼───────────┐  │
-│                                      │  Gemini 1.5 Flash    │  │
+│                                      │  Gemini 2.5 Flash    │  │
 │                                      │  (grounded answer    │  │
 │                                      │   + citations)       │  │
 │                                      └──────────────────────┘  │
@@ -80,15 +80,15 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 flowchart LR
     subgraph Ingest["📥 Ingestion Pipeline"]
         A[Source Docs\nPDF / TXT] --> B[Text Chunker\nRecursive Splitter]
-        B --> C["Gemini\ntext-embedding-004"]
+        B --> C["Gemini\ngemini-embedding-001"]
         C --> D[(Firestore\nVector Store)]
     end
 
     subgraph Query["🔍 Query Pipeline"]
-        E[User Query] --> F["Gemini\ntext-embedding-004"]
+        E[User Query] --> F["Gemini\ngemini-embedding-001"]
         F --> G[Firestore\nfindNearest K-NN]
         G --> H[Top-K Chunks\n+ Scores]
-        H --> I["Gemini 1.5 Flash\nGrounded Answer"]
+        H --> I["Gemini 2.5 Flash\nGrounded Answer"]
         I --> J[Streaming\nResponse + Citations]
     end
 
@@ -135,8 +135,8 @@ cp .env.example .env
 GEMINI_API_KEY=your_gemini_api_key_here
 GCP_PROJECT_ID=your-gcp-project-id
 FIRESTORE_COLLECTION=rag_documents
-EMBEDDING_MODEL=models/text-embedding-004
-GENERATION_MODEL=gemini-1.5-flash
+EMBEDDING_MODEL=models/gemini-embedding-001
+GENERATION_MODEL=gemini-2.5-flash
 CHUNK_SIZE=800
 CHUNK_OVERLAP=100
 TOP_K=5
@@ -188,7 +188,7 @@ curl -X POST http://localhost:8000/query \
 1. **Document Loading** — PDFs, Markdown, plain-text files, and HTTP/HTTPS URLs are loaded.
 2. **Chunking** — Each document is split into overlapping chunks (default: 800 chars, 100-char overlap) using a recursive character splitter to preserve paragraph boundaries.
 3. **PII Scrubbing** — Sensitive patterns (emails, phone numbers, Aadhaar, PAN, SSN, credit cards, IPs) are redacted before embedding.
-4. **Embedding** — Each chunk is embedded using `text-embedding-004` (768 dimensions) via the Gemini API with `@rate_limited` back-off.
+4. **Embedding** — Each chunk is embedded using `gemini-embedding-001` (768 dimensions) via the Gemini API with `@rate_limited` back-off.
 5. **Upsert to Firestore** — Each chunk is deduplicated by SHA-256 content hash and stored with `content`, `embedding` (`Vector`), `source`, `chunk_index`, and `created_at`.
 
 ### Query & Chat Pipeline
@@ -196,7 +196,7 @@ curl -X POST http://localhost:8000/query \
 1. **Query Enhancement (Optional)** — Expand the question into multiple phrasing variants or generate a hypothetical passage via **HyDE**.
 2. **Vector + Hybrid Retrieval** — Firestore's `find_nearest()` performs cosine K-NN search, optionally fused with **BM25** keyword scores (`hybrid_search.py`).
 3. **Conversation Memory** — Recent turns for the `session_id` are prepended to maintain multi-turn context.
-4. **Grounded Generation & Verification** — `gemini-1.5-flash` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
+4. **Grounded Generation & Verification** — `gemini-2.5-flash` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
 
 ---
 
@@ -388,8 +388,8 @@ pytest tests/ -v --cov=app --cov-report=term-missing
 
 | Layer | Technology |
 |---|---|
-| **LLM** | Google Gemini 1.5 Flash (free tier) |
-| **Embeddings** | Google `text-embedding-004` (768-dim) |
+| **LLM** | Google Gemini 2.5 Flash (free tier) |
+| **Embeddings** | Google `gemini-embedding-001` (768-dim) |
 | **Vector Store** | Google Cloud Firestore (native vector search) |
 | **Keyword Search** | `rank-bm25` (BM25Okapi) |
 | **API Framework** | FastAPI + Uvicorn |

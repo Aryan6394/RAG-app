@@ -10,8 +10,8 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # Gemini
     gemini_api_key: str = ""
-    embedding_model: str = "models/text-embedding-004"
-    generation_model: str = "gemini-1.5-flash"
+    embedding_model: str = "models/gemini-embedding-001"
+    generation_model: str = "gemini-2.5-flash"
 
     # GCP / Firestore
     gcp_project_id: str = ""
