@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "firestore-rag": {
+      "command": "python",
+      "args": ["-m", "app.main"],
+      "env": {
+        "GEMINI_API_KEY": "${GEMINI_API_KEY}",
+        "GCP_PROJECT_ID": "${GCP_PROJECT_ID}"
+      }
+    }
+  }
+}
+

@@ -1,0 +1,167 @@
+"""
+Streamlit Chat UI for the RAG App.
+Run with: streamlit run streamlit_app.py
+Free: Streamlit is open-source, runs locally.
+"""
+
+import streamlit as st
+import requests
+import json
+import uuid
+
+API_BASE = "http://localhost:8000"
+
+st.set_page_config(
+    page_title="RAG App — Firestore + Gemini",
+    page_icon="🔍",
+    layout="wide",
+)
+
+# ── Sidebar ───────────────────────────────────────────────────────────────────
+with st.sidebar:
+    st.title("⚙️ Settings")
+    top_k = st.slider("Top-K chunks", 1, 10, 5)
+    use_hyde = st.toggle("HyDE (better retrieval)", value=False)
+    use_hybrid = st.toggle("Hybrid search (BM25 + vector)", value=True)
+    expand_q = st.toggle("Query expansion", value=False)
+    check_conf = st.toggle("Confidence / hallucination check", value=False)
+    st.divider()
+
+    st.subheader("📄 Ingest a document")
+    source = st.text_input("File path or URL")
+    if st.button("Ingest"):
+        with st.spinner("Ingesting…"):
+            try:
+                r = requests.post(f"{API_BASE}/ingest", json={"source": source}, timeout=120)
+                data = r.json()
+                if r.ok:
+                    st.success(f"✅ {data['chunks_ingested']} chunks ingested, {data['skipped_duplicates']} skipped.")
+                else:
+                    st.error(data.get("detail", "Error"))
+            except Exception as e:
+                st.error(str(e))
+
+    st.divider()
+    if st.button("🗑️ Clear conversation"):
+        session_id = st.session_state.get("session_id", "")
+        if session_id:
+            requests.delete(f"{API_BASE}/analytics/history/{session_id}", timeout=10)
+        st.session_state.messages = []
+        st.session_state.session_id = str(uuid.uuid4())
+        st.rerun()
+
+    st.divider()
+    st.subheader("📊 Token usage")
+    if st.button("Refresh stats"):
+        try:
+            stats = requests.get(f"{API_BASE}/analytics", timeout=5).json()
+            st.metric("Total requests", stats.get("total_requests", 0))
+            st.metric("Total tokens", stats.get("total_tokens", 0))
+            st.metric("Avg tokens/req", stats.get("avg_tokens_per_request", 0))
+        except Exception:
+            st.warning("API not running.")
+
+# ── Session init ──────────────────────────────────────────────────────────────
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
+
+# ── Chat header ───────────────────────────────────────────────────────────────
+st.title("🔍 RAG App — Firestore + Gemini")
+st.caption(f"Session `{st.session_state.session_id[:8]}…` · Model: gemini-1.5-flash · Store: Firestore")
+
+# ── Render history ────────────────────────────────────────────────────────────
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+        if msg.get("sources"):
+            with st.expander(f"📎 {len(msg['sources'])} source(s)"):
+                for src in msg["sources"]:
+                    st.markdown(
+                        f"**{src['source']}** · chunk {src['chunk_index']} · "
+                        f"score `{src['score']:.3f}`\n\n> {src['snippet']}"
+                    )
+        if msg.get("warning"):
+            st.warning(f"⚠️ {msg['warning']}")
+        if msg.get("confidence") is not None:
+            colour = "green" if msg["confidence"] > 0.7 else "orange" if msg["confidence"] > 0.4 else "red"
+            st.markdown(f"Confidence: :{colour}[{int(msg['confidence']*100)}%]")
+
+# ── Chat input ────────────────────────────────────────────────────────────────
+if prompt := st.chat_input("Ask anything about your documents…"):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    with st.chat_message("assistant"):
+        placeholder = st.empty()
+        full_answer = ""
+        sources = []
+        warning = None
+        confidence_val = None
+
+        try:
+            with requests.post(
+                f"{API_BASE}/chat",
+                json={
+                    "question": prompt,
+                    "session_id": st.session_state.session_id,
+                    "top_k": top_k,
+                    "stream": False,
+                    "use_hyde": use_hyde,
+                    "hybrid": use_hybrid,
+                    "expand_query": expand_q,
+                    "check_confidence": check_conf,
+                },
+                timeout=60,
+            ) as r:
+                data = r.json()
+                full_answer = data.get("answer", "")
+                sources = data.get("sources", [])
+                warning = data.get("warning")
+                confidence_val = data.get("confidence")
+
+                if data.get("query_variants"):
+                    st.caption(f"🔄 Query variants: {' | '.join(data['query_variants'])}")
+
+        except Exception as e:
+            full_answer = f"❌ Error connecting to API: {e}"
+
+        placeholder.markdown(full_answer)
+
+        if sources:
+            with st.expander(f"📎 {len(sources)} source(s)"):
+                for src in sources:
+                    st.markdown(
+                        f"**{src['source']}** · chunk {src['chunk_index']} · "
+                        f"score `{src['score']:.3f}`\n\n> {src['snippet']}"
+                    )
+        if warning:
+            st.warning(f"⚠️ {warning}")
+        if confidence_val is not None:
+            colour = "green" if confidence_val > 0.7 else "orange" if confidence_val > 0.4 else "red"
+            st.markdown(f"Confidence: :{colour}[{int(confidence_val*100)}%]")
+
+        # Feedback buttons
+        col1, col2, _ = st.columns([1, 1, 8])
+        if col1.button("👍", key=f"up_{len(st.session_state.messages)}"):
+            requests.post(f"{API_BASE}/feedback", json={
+                "question": prompt, "answer": full_answer,
+                "rating": "up", "session_id": st.session_state.session_id
+            }, timeout=5)
+            st.toast("Thanks for the feedback!")
+        if col2.button("👎", key=f"dn_{len(st.session_state.messages)}"):
+            requests.post(f"{API_BASE}/feedback", json={
+                "question": prompt, "answer": full_answer,
+                "rating": "down", "session_id": st.session_state.session_id
+            }, timeout=5)
+            st.toast("Noted — we'll improve!")
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": full_answer,
+        "sources": sources,
+        "warning": warning,
+        "confidence": confidence_val,
+    })
