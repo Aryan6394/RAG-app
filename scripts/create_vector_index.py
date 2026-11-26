@@ -13,6 +13,7 @@ def create_vector_index():
     parent = f"projects/{settings.gcp_project_id}/databases/(default)/collectionGroups/{settings.firestore_collection}"
 
     index = {
+        "query_scope": "COLLECTION",
         "fields": [
             {
                 "field_path": "embedding",
