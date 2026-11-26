@@ -23,6 +23,7 @@ def _embed_single(text: str) -> list[float]:
         model=settings.embedding_model,
         content=text,
         task_type="retrieval_document",
+        output_dimensionality=EMBED_DIM,
     )
     return result["embedding"]
 
@@ -49,6 +50,7 @@ def embed_query(question: str) -> list[float]:
         model=settings.embedding_model,
         content=question,
         task_type="retrieval_query",
+        output_dimensionality=EMBED_DIM,
     )
     return result["embedding"]
 
