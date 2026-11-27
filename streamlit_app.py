@@ -30,7 +30,9 @@ with st.sidebar:
     st.subheader("📄 Ingest a document")
     uploaded_file = st.file_uploader("Select a file", type=["pdf", "txt", "md"])
     url_source = st.text_input("Or paste a URL (optional)")
-    if st.button("Ingest"):
+    if uploaded_file is not None:
+        st.caption(f"Ready to ingest: `{uploaded_file.name}` — click **Ingest** below.")
+    if st.button("Ingest", type="primary"):
         if not uploaded_file and not url_source.strip():
             st.warning("Please select a file or enter a URL.")
         else:

@@ -28,7 +28,9 @@ def upsert_chunks(chunks: list[dict], collection: str) -> dict:
     inserted, skipped = 0, 0
 
     for chunk in chunks:
-        doc_id = f"{chunk['source']}_{chunk['chunk_index']}_{_content_hash(chunk['content'])}"
+        content_hash = _content_hash(chunk["content"])
+        source_hash = _content_hash(chunk["source"])
+        doc_id = f"{source_hash}_{chunk['chunk_index']}_{content_hash}"
         doc_ref = col_ref.document(doc_id)
 
         if doc_ref.get().exists:

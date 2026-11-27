@@ -44,10 +44,12 @@ def test_ingest(mock_upsert, mock_embed, mock_chunk, mock_load):
     assert resp.json()["chunks_ingested"] == 3
 
 
+@patch("app.routes.ingest.get_db")
 @patch("app.routes.ingest.chunk_text", return_value=[])
 @patch("app.routes.ingest.embed_chunks", return_value=[])
 @patch("app.routes.ingest.upsert_chunks", return_value={"inserted": 2, "skipped": 0})
-def test_ingest_upload(mock_upsert, mock_embed, mock_chunk):
+def test_ingest_upload(mock_upsert, mock_embed, mock_chunk, mock_db):
+    mock_db.return_value.collection.return_value.where.return_value.stream.return_value = []
     resp = client.post(
         "/ingest/upload",
         files={"file": ("notes.txt", b"Hello RAG world!", "text/plain")},

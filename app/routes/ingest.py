@@ -72,6 +72,10 @@ async def ingest_uploaded_file(
         text = _extract_uploaded_text(filename, raw_bytes)
         if not text.strip():
             raise HTTPException(status_code=400, detail="Uploaded file contains no extractable text.")
+        # Replace any previous upload with the same filename (e.g. another README.md)
+        db = get_db()
+        for old_doc in db.collection(target_collection).where("source", "==", filename).stream():
+            old_doc.reference.delete()
         return _ingest_text(text, source=filename, collection=target_collection)
     except HTTPException:
         raise
