@@ -19,26 +19,34 @@ def _content_hash(content: str) -> str:
 
 def upsert_chunks(chunks: list[dict], collection: str) -> dict:
     """
-    Upsert embedded chunks into Firestore.
+    Upsert embedded chunks into Firestore using WriteBatch.
     Skips chunks whose content hash already exists (deduplication).
     Returns counts of inserted vs skipped.
     """
+    if not chunks:
+        return {"inserted": 0, "skipped": 0}
+
     db = get_db()
     col_ref = db.collection(collection)
     inserted, skipped = 0, 0
 
+    doc_refs = []
     for chunk in chunks:
         content_hash = _content_hash(chunk["content"])
         source_hash = _content_hash(chunk["source"])
         doc_id = f"{source_hash}_{chunk['chunk_index']}_{content_hash}"
-        doc_ref = col_ref.document(doc_id)
+        doc_refs.append((col_ref.document(doc_id), chunk))
 
-        if doc_ref.get().exists:
-            logger.debug("Skipping duplicate chunk: %s", doc_id)
+    # Batch existence check via db.get_all()
+    existing_ids = {snap.id for snap in db.get_all([ref for ref, _ in doc_refs]) if snap.exists}
+
+    batch = db.batch()
+    pending = 0
+    for doc_ref, chunk in doc_refs:
+        if doc_ref.id in existing_ids:
             skipped += 1
             continue
-
-        doc_ref.set({
+        batch.set(doc_ref, {
             "content": chunk["content"],
             "source": chunk["source"],
             "chunk_index": chunk["chunk_index"],
@@ -46,7 +54,14 @@ def upsert_chunks(chunks: list[dict], collection: str) -> dict:
             "created_at": SERVER_TIMESTAMP,
         })
         inserted += 1
-        logger.debug("Upserted chunk: %s", doc_id)
+        pending += 1
+        if pending >= 400:
+            batch.commit()
+            batch = db.batch()
+            pending = 0
+
+    if pending > 0:
+        batch.commit()
 
     logger.info("Upsert complete — inserted: %d, skipped: %d", inserted, skipped)
     return {"inserted": inserted, "skipped": skipped}
