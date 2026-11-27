@@ -28,7 +28,12 @@ with st.sidebar:
     st.divider()
 
     st.subheader("📄 Ingest a document")
-    uploaded_file = st.file_uploader("Select a file (auto-ingests on upload)", type=["pdf", "txt", "md"])
+    st.session_state.setdefault("uploader_key", 0)
+    uploaded_file = st.file_uploader(
+        "Select a file (auto-ingests on upload)",
+        type=["pdf", "txt", "md"],
+        key=f"uploader_{st.session_state['uploader_key']}",
+    )
     if uploaded_file is not None:
         file_key = f"{uploaded_file.name}:{uploaded_file.size}"
         if file_key != st.session_state.get("last_ingested_file"):
@@ -99,27 +104,34 @@ with st.sidebar:
     except Exception:
         doc_sources = []
 
-    options = ["All documents", *doc_sources]
-    default_source = st.session_state.get("active_source", "All documents")
-    if default_source not in options:
-        default_source = "All documents"
-    selected_source = st.selectbox(
-        "Scope answers to:",
-        options,
-        index=options.index(default_source),
-    )
-    if selected_source != st.session_state.get("prev_source", default_source):
-        st.session_state.session_id = str(uuid.uuid4())
-        st.session_state["prev_source"] = selected_source
-    st.session_state["active_source"] = selected_source
+    if not doc_sources:
+        st.info("No documents uploaded yet. Upload a document above to start querying.")
+        st.session_state["active_source"] = "All documents"
+    else:
+        options = ["All documents", *doc_sources]
+        default_source = st.session_state.get("active_source", "All documents")
+        if default_source not in options:
+            default_source = "All documents"
+        selected_source = st.selectbox(
+            "Scope answers to:",
+            options,
+            index=options.index(default_source),
+        )
+        if selected_source != st.session_state.get("prev_source", default_source):
+            st.session_state.session_id = str(uuid.uuid4())
+            st.session_state["prev_source"] = selected_source
+        st.session_state["active_source"] = selected_source
 
     if st.button("🗑️ Clear all documents"):
         try:
             requests.delete(f"{API_BASE}/ingest/sources", timeout=15)
+            st.session_state["uploader_key"] = st.session_state.get("uploader_key", 0) + 1
+            st.session_state.pop("last_ingested_file", None)
+            st.session_state.pop("last_ingest_msg", None)
+            st.session_state.pop("prev_source", None)
             st.session_state["active_source"] = "All documents"
             st.session_state.messages = []
             st.session_state.session_id = str(uuid.uuid4())
-            st.success("All documents cleared.")
             st.rerun()
         except Exception as e:
             st.error(str(e))
