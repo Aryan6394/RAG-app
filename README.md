@@ -10,7 +10,7 @@
 
 **A production-grade Retrieval-Augmented Generation pipeline built on Google Firestore's native vector search and the Gemini API — entirely within the free tier.**
 
-[Architecture](#-architecture) · [Features](#-features) · [Quick Start](#-quick-start) · [How It Works](#-how-it-works) · [MCP Workflow](#-mcp-deployment--debugging) · [API Reference](#-api-reference)
+[Architecture](#-architecture) · [Features](#-features) · [Quick Start](#-step-by-step-implementation--quick-start) · [How It Works](#-how-it-works) · [MCP Workflow](#-mcp-deployment--debugging) · [API Reference](#-api-reference)
 
 </div>
 
@@ -45,7 +45,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 
 ---
 
-## 🏗️ Architecture
+## 📐 Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -202,7 +202,7 @@ docker run -p 8000:8000 --env-file .env rag-firestore-gemini
 
 ---
 
-## ⚙️ How It Works
+## 🔧 How It Works
 
 ### Ingestion Pipeline
 
@@ -221,7 +221,7 @@ docker run -p 8000:8000 --env-file .env rag-firestore-gemini
 
 ---
 
-## 🛠️ MCP Deployment & Debugging
+## 🧰 MCP Deployment & Debugging
 
 This project leverages **Model Context Protocol (MCP)** as a first-class DevOps tool — turning the AI assistant into an active debugging partner rather than a passive code generator.
 
