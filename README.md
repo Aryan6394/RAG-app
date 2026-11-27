@@ -116,8 +116,8 @@ flowchart LR
 ### Step 1 — Clone & Install Dependencies
 
 ```bash
-git clone https://github.com/yourusername/rag-firestore-gemini.git
-cd rag-firestore-gemini
+git clone https://github.com/Aryan6394/RAG-app.git
+cd RAG-app
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 # source .venv/bin/activate   # macOS/Linux
