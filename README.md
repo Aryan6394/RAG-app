@@ -104,16 +104,16 @@ flowchart LR
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Step-by-Step Implementation & Quick Start
 
 ### Prerequisites
 
 - Python 3.11+
-- A Google Cloud project with **Firestore** enabled (Native mode)
+- A Google Cloud project with **Cloud Firestore API** enabled (Native mode, `(default)` database)
 - A **Gemini API key** (free at [aistudio.google.com](https://aistudio.google.com))
-- `gcloud` CLI authenticated
+- [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) installed
 
-### 1. Clone & Install
+### Step 1 — Clone & Install Dependencies
 
 ```bash
 git clone https://github.com/yourusername/rag-firestore-gemini.git
@@ -124,14 +124,23 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment
+### Step 2 — Create Firestore Database (Free Tier)
+
+1. Open [Google Cloud Console → Firestore](https://console.cloud.google.com/firestore) and select (or create) your GCP project.
+2. Click **Create Database** → choose **Standard / Native mode**.
+3. Keep Database ID as **`(default)`** (required for Always Free quota).
+4. Set Security Rules to **Restrictive** (the FastAPI server uses the Admin/Server SDK, so public client access stays blocked).
+5. Pick a **Region** (e.g., `asia-south1` or `us-central1`) and click **Create**.
+
+### Step 3 — Configure Environment Variables
 
 ```bash
 cp .env.example .env
 ```
 
+Fill in your `GEMINI_API_KEY` and `GCP_PROJECT_ID` in `.env` (never commit `.env`):
+
 ```dotenv
-# .env
 GEMINI_API_KEY=your_gemini_api_key_here
 GCP_PROJECT_ID=your-gcp-project-id
 FIRESTORE_COLLECTION=rag_documents
@@ -142,41 +151,53 @@ CHUNK_OVERLAP=100
 TOP_K=5
 ```
 
-### 3. Set Up Firestore Vector Index
+### Step 4 — Authenticate GCP & Create the 768-dim Vector Index
 
-```bash
-# Authenticate with GCP
+```powershell
+# Authenticate with the same Google account that owns your GCP project
+gcloud auth login
 gcloud auth application-default login
+gcloud config set project your-gcp-project-id
 
-# Create the vector index (required for findNearest queries)
+# Create the Firestore vector index (one-time setup)
+$env:PYTHONPATH="."          # Windows PowerShell (use `export PYTHONPATH=.` on macOS/Linux)
 python scripts/create_vector_index.py
+
+# Verify the index state is READY
+gcloud firestore indexes composite list
 ```
 
-### 4. Ingest Documents
+### Step 5 — Run the Backend & Streamlit UI
+
+Open two terminals in the project folder (with `.venv` activated):
 
 ```bash
-# Ingest a folder of PDFs or text files
-python ingest.py --source ./docs --collection rag_documents
-```
-
-### 5. Run the API Server
-
-```bash
+# Terminal 1 — FastAPI backend (Swagger docs at http://127.0.0.1:8000/docs)
 uvicorn app.main:app --reload --port 8000
-```
 
-### 6. Launch the Streamlit UI *(optional)*
-
-```bash
+# Terminal 2 — Streamlit chat UI (opens at http://localhost:8501)
 streamlit run streamlit_app.py
 ```
 
-### 7. Query via API
+### Step 6 — Ingest & Query
+
+- **Via UI:** Open http://localhost:8501, pick any `.pdf`, `.txt`, or `.md` file using **Browse files** (auto-ingests immediately), and start chatting with live token streaming.
+- **Via CLI / API:**
+  ```bash
+  # Bulk ingest a folder
+  python ingest.py --source ./docs --collection rag_documents
+
+  # Query via REST
+  curl -X POST http://localhost:8000/query \
+    -H "Content-Type: application/json" \
+    -d '{"question": "What are the key findings in the document?", "stream": false}'
+  ```
+
+### Optional — Run Backend with Docker
 
 ```bash
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What are the key findings in the research paper?"}'
+docker build -t rag-firestore-gemini .
+docker run -p 8000:8000 --env-file .env rag-firestore-gemini
 ```
 
 ---
