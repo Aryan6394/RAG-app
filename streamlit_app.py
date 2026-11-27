@@ -196,6 +196,7 @@ if prompt := st.chat_input("Ask anything about your documents…"):
         warning = None
         confidence_val = None
 
+        use_stream = not check_conf
         try:
             with requests.post(
                 f"{API_BASE}/chat",
@@ -204,16 +205,27 @@ if prompt := st.chat_input("Ask anything about your documents…"):
                     "session_id": st.session_state.session_id,
                     "source_filter": None if st.session_state.get("active_source", "All documents") == "All documents" else st.session_state["active_source"],
                     "top_k": top_k,
-                    "stream": False,
+                    "stream": use_stream,
                     "use_hyde": use_hyde,
                     "hybrid": use_hybrid,
                     "expand_query": expand_q,
                     "check_confidence": check_conf,
                 },
+                stream=use_stream,
                 timeout=60,
             ) as r:
                 if not r.ok:
                     full_answer = f"❌ API Error ({r.status_code}): {r.text}"
+                elif use_stream:
+                    for raw_line in r.iter_lines(decode_unicode=True):
+                        if not raw_line or not raw_line.startswith("data: "):
+                            continue
+                        event = json.loads(raw_line[6:])
+                        if "token" in event:
+                            full_answer += event["token"]
+                            placeholder.markdown(full_answer + "▌")
+                        elif event.get("done"):
+                            sources = event.get("sources", [])
                 else:
                     data = r.json()
                     full_answer = data.get("answer", "")

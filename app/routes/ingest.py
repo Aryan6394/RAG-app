@@ -9,6 +9,7 @@ from typing import Annotated
 
 import pypdf
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.core.config import settings
 from app.core.firestore_client import get_db
@@ -74,7 +75,7 @@ async def ingest_uploaded_file(
             raise HTTPException(status_code=400, detail="Uploaded file contains no extractable text.")
         # Replace any previous upload with the same filename (e.g. another README.md)
         db = get_db()
-        for old_doc in db.collection(target_collection).where("source", "==", filename).stream():
+        for old_doc in db.collection(target_collection).where(filter=FieldFilter("source", "==", filename)).stream():
             old_doc.reference.delete()
         return _ingest_text(text, source=filename, collection=target_collection)
     except HTTPException:
@@ -99,7 +100,7 @@ async def delete_sources(source: str | None = None, collection: str | None = Non
     target = collection or settings.firestore_collection
     db = get_db()
     col_ref = db.collection(target)
-    query = col_ref.where("source", "==", source) if source else col_ref
+    query = col_ref.where(filter=FieldFilter("source", "==", source)) if source else col_ref
     deleted = 0
     for doc in query.stream():
         doc.reference.delete()

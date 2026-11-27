@@ -9,6 +9,7 @@ import google.generativeai as genai
 
 from app.core.config import settings
 from app.core.rate_limiter import rate_limited
+from app.services.token_tracker import record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,7 @@ def generate_answer(question: str, chunks: list[dict]) -> str:
     """Non-streaming answer generation."""
     prompt = _build_prompt(question, chunks)
     response = _model.generate_content(prompt)
+    record_usage(question, response, settings.generation_model)
     return response.text
 
 
@@ -48,4 +50,5 @@ async def stream_answer(question: str, chunks: list[dict]) -> AsyncGenerator[str
     for chunk in response:
         if chunk.text:
             yield chunk.text
+    record_usage(question, response, settings.generation_model)
 
