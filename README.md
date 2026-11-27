@@ -185,17 +185,17 @@ curl -X POST http://localhost:8000/query \
 
 ### Ingestion Pipeline
 
-1. **Document Loading** — PDFs, Markdown, plain-text files, and HTTP/HTTPS URLs are loaded.
+1. **Document Loading** — PDFs, Markdown, plain-text files, HTTP/HTTPS URLs, and browser file uploads (`POST /ingest/upload`) are loaded.
 2. **Chunking** — Each document is split into overlapping chunks (default: 800 chars, 100-char overlap) using a recursive character splitter to preserve paragraph boundaries.
 3. **PII Scrubbing** — Sensitive patterns (emails, phone numbers, Aadhaar, PAN, SSN, credit cards, IPs) are redacted before embedding.
-4. **Embedding** — Each chunk is embedded using `gemini-embedding-001` (768 dimensions) via the Gemini API with `@rate_limited` back-off.
-5. **Upsert to Firestore** — Each chunk is deduplicated by SHA-256 content hash and stored with `content`, `embedding` (`Vector`), `source`, `chunk_index`, and `created_at`.
+4. **Batch Embedding** — Chunks are embedded in batches of up to 50 per call using `gemini-embedding-001` (`output_dimensionality=768`) via the Gemini API with `@rate_limited` back-off.
+5. **Batch Upsert to Firestore** — Chunks are deduplicated via `db.get_all()` and written via `WriteBatch` with hashed `source` + content IDs, `embedding` (`Vector`), `source`, `chunk_index`, and `created_at` (same-named file uploads replace prior chunks automatically).
 
 ### Query & Chat Pipeline
 
 1. **Query Enhancement (Optional)** — Expand the question into multiple phrasing variants or generate a hypothetical passage via **HyDE**.
-2. **Vector + Hybrid Retrieval** — Firestore's `find_nearest()` performs cosine K-NN search, optionally fused with **BM25** keyword scores (`hybrid_search.py`).
-3. **Conversation Memory** — Recent turns for the `session_id` are prepended to maintain multi-turn context.
+2. **Vector + Hybrid Retrieval** — Firestore's `find_nearest()` performs cosine K-NN search, optionally scoped to an active `source_filter` and fused with **BM25** keyword scores (`hybrid_search.py`).
+3. **Conversation Memory** — Recent turns for the `session_id` are prepended to maintain multi-turn context (switching documents in the UI rotates the backend `session_id` while preserving visible chat history).
 4. **Grounded Generation & Verification** — `gemini-3.5-flash-lite` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
 
 ---
@@ -222,8 +222,14 @@ Firestore's Python SDK requires embeddings to be passed as `firestore.VectorValu
 **Problem 2 — Free-tier rate limiting (429 errors)**  
 Gemini's free tier allows 15 requests/minute for embeddings. MCP analyzed the logs, calculated the optimal sleep interval, and added exponential back-off with jitter to the batch embedding loop.
 
-**Problem 3 — Missing Firestore vector index**  
-`find_nearest()` requires a pre-built index. MCP detected the `FAILED_PRECONDITION` error, read the Firestore docs, and generated the `create_vector_index.py` helper script.
+**Problem 3 — Firestore vector index `query_scope` & setup**  
+`find_nearest()` requires a pre-built 768-dim index with `"query_scope": "COLLECTION"`. MCP detected the `InvalidArgument` and `FAILED_PRECONDITION` errors, updated `create_vector_index.py`, and verified the index reached `READY` via `gcloud`.
+
+**Problem 4 — Retired / slow Gemini models & 768-dim MRL alignment**  
+`gemini-1.5-flash` and `gemini-2.5-flash` were retired (`404`), and `gemini-3.8-flash` timed out (>60s) on default thinking. MCP benchmarked available Flash models, switched to `gemini-3.5-flash-lite` (~1.6s), and set `output_dimensionality=768` on `gemini-embedding-001` to match the Firestore index.
+
+**Problem 5 — 120s ingestion timeout on multi-chunk files**  
+Single-chunk embedding calls with a 4s rate-limit sleep timed out on larger documents. MCP refactored `embedder.py` to batch 50 chunks per API call and `vector_store.py` to use Firestore `WriteBatch`.
 
 ---
 
@@ -247,7 +253,7 @@ rag-firestore-gemini/
 │   │   ├── chat.py            # POST /chat — conversational RAG
 │   │   ├── feedback.py        # POST /feedback & GET /feedback/stats
 │   │   ├── health.py          # GET /health
-│   │   ├── ingest.py          # POST /ingest
+│   │   ├── ingest.py          # POST /ingest, /ingest/upload, GET/DELETE /ingest/sources
 │   │   └── query.py           # POST /query (SSE streaming)
 │   └── services/
 │       ├── chunker.py         # Recursive text splitter
@@ -322,15 +328,22 @@ Ingest a document from a URL or file path.
 }
 ```
 
+### `POST /ingest/upload`, `GET /ingest/sources`, `DELETE /ingest/sources`
+
+- `POST /ingest/upload` — Upload a `.pdf`, `.txt`, or `.md` file via `multipart/form-data` (replaces any prior chunks with the same filename).
+- `GET /ingest/sources` — List distinct document `source` names currently stored in Firestore.
+- `DELETE /ingest/sources` — Delete chunks for a specific `?source=...` or clear all documents.
+
 ### `POST /chat`
 
-Conversational RAG with session memory and optional HyDE, hybrid search, query expansion, and confidence scoring.
+Conversational RAG with session memory and optional `source_filter`, HyDE, hybrid search, query expansion, and confidence scoring.
 
 **Request**
 ```json
 {
   "question": "How does it handle rate limits?",
   "session_id": "user-123",
+  "source_filter": "README.md",
   "top_k": 5,
   "hybrid": true,
   "use_hyde": false,
