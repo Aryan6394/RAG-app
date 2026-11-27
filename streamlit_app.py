@@ -28,44 +28,62 @@ with st.sidebar:
     st.divider()
 
     st.subheader("📄 Ingest a document")
-    uploaded_file = st.file_uploader("Select a file", type=["pdf", "txt", "md"])
-    url_source = st.text_input("Or paste a URL (optional)")
+    uploaded_file = st.file_uploader("Select a file (auto-ingests on upload)", type=["pdf", "txt", "md"])
     if uploaded_file is not None:
-        st.caption(f"Ready to ingest: `{uploaded_file.name}` — click **Ingest** below.")
-    if st.button("Ingest", type="primary"):
-        if not uploaded_file and not url_source.strip():
-            st.warning("Please select a file or enter a URL.")
-        else:
-            with st.spinner("Ingesting…"):
+        file_key = f"{uploaded_file.name}:{uploaded_file.size}"
+        if file_key != st.session_state.get("last_ingested_file"):
+            with st.spinner(f"Ingesting `{uploaded_file.name}`…"):
                 try:
-                    if uploaded_file is not None:
-                        r = requests.post(
-                            f"{API_BASE}/ingest/upload",
-                            files={
-                                "file": (
-                                    uploaded_file.name,
-                                    uploaded_file.getvalue(),
-                                    uploaded_file.type or "application/octet-stream",
-                                )
-                            },
-                            timeout=120,
-                        )
-                    else:
-                        r = requests.post(
-                            f"{API_BASE}/ingest",
-                            json={"source": url_source.strip()},
-                            timeout=120,
-                        )
-
+                    r = requests.post(
+                        f"{API_BASE}/ingest/upload",
+                        files={
+                            "file": (
+                                uploaded_file.name,
+                                uploaded_file.getvalue(),
+                                uploaded_file.type or "application/octet-stream",
+                            )
+                        },
+                        timeout=120,
+                    )
                     if r.ok:
                         data = r.json()
-                        target_name = uploaded_file.name if uploaded_file is not None else url_source.strip()
+                        st.session_state["last_ingested_file"] = file_key
+                        st.session_state["active_source"] = uploaded_file.name
+                        st.session_state["prev_source"] = uploaded_file.name
+                        st.session_state.session_id = str(uuid.uuid4())
+                        st.session_state["last_ingest_msg"] = (
+                            f"✅ `{uploaded_file.name}`: {data['chunks_ingested']} chunks ingested."
+                        )
+                        st.rerun()
+                    else:
+                        detail = r.json().get("detail", r.text) if "application/json" in r.headers.get("content-type", "") else r.text
+                        st.error(detail)
+                except Exception as e:
+                    st.error(str(e))
+
+    if st.session_state.get("last_ingest_msg"):
+        st.success(st.session_state["last_ingest_msg"])
+
+    url_source = st.text_input("Or paste a URL (optional)")
+    if st.button("Ingest URL"):
+        if not url_source.strip():
+            st.warning("Please enter a URL.")
+        else:
+            with st.spinner("Ingesting URL…"):
+                try:
+                    r = requests.post(
+                        f"{API_BASE}/ingest",
+                        json={"source": url_source.strip()},
+                        timeout=120,
+                    )
+                    if r.ok:
+                        data = r.json()
+                        target_name = url_source.strip()
                         st.session_state["active_source"] = target_name
                         st.session_state["prev_source"] = target_name
                         st.session_state.session_id = str(uuid.uuid4())
-                        st.success(
-                            f"✅ {data['chunks_ingested']} chunks ingested, "
-                            f"{data['skipped_duplicates']} skipped. Active: `{target_name}`"
+                        st.session_state["last_ingest_msg"] = (
+                            f"✅ `{target_name}`: {data['chunks_ingested']} chunks ingested."
                         )
                         st.rerun()
                     else:
