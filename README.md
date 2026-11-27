@@ -407,17 +407,6 @@ pytest tests/ -v --cov=app --cov-report=term-missing
 
 ---
 
-## 🗺️ Roadmap
-
-- [x] Hybrid search (BM25 keyword + vector) for improved recall
-- [x] Streamlit chat UI with document upload & feedback
-- [x] CI/CD pipeline with GitHub Actions (`ruff`, `pytest`, Docker)
-- [ ] Multi-document cross-referencing with knowledge graph overlay
-- [ ] Cloud Run deployment with Docker
-- [ ] Automatic re-indexing on document updates via Firestore triggers
-
----
-
 ## 🧠 Tech Stack
 
 | Layer | Technology |
