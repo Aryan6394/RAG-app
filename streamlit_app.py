@@ -69,7 +69,7 @@ if "session_id" not in st.session_state:
 
 # ── Chat header ───────────────────────────────────────────────────────────────
 st.title("🔍 RAG App — Firestore + Gemini")
-st.caption(f"Session `{st.session_state.session_id[:8]}…` · Model: gemini-3.8-flash · Store: Firestore")
+st.caption(f"Session `{st.session_state.session_id[:8]}…` · Model: gemini-3.5-flash-lite · Store: Firestore")
 
 # ── Render history ────────────────────────────────────────────────────────────
 for msg in st.session_state.messages:
