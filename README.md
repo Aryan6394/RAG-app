@@ -38,8 +38,8 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 | 📄 **Document Ingestion** | Automated loading (PDF, TXT, MD, URL), recursive chunking, SHA-256 deduplication, and batch embedding |
 | 🤖 **Gemini Integration** | `gemini-3.5-flash-lite` for generation + `gemini-embedding-001` for embeddings (100% free tier) |
 | 🔥 **Firestore Vector Store** | No separate vector DB — Firestore handles metadata, vectors, feedback, and sessions natively |
-| 🎨 **Streamlit Chat UI** | Interactive web UI with document upload, feature toggles, confidence badges, and 👍/👎 feedback |
-| 📊 **Analytics & Feedback** | Token usage tracking (`/analytics`) and user feedback stats (`/feedback/stats`) |
+| 🎨 **Streamlit Chat UI** | Interactive web UI with auto-ingest file picker, active-doc scoping, live token streaming, confidence badges, and 👍/👎 feedback |
+| 📊 **Analytics & Feedback** | Live prompt/completion token usage tracking (`/analytics` wired into generation & streaming) and user feedback stats (`/feedback/stats`) |
 | 🔄 **Streaming & Rate Limits** | SSE token-by-token streaming + `@rate_limited` exponential back-off for 15 RPM free-tier limits |
 | 🛠️ **MCP & CI/CD** | Debugged via MCP tools, containerized with Docker, and automated with GitHub Actions (`ruff` + `pytest`) |
 
@@ -196,7 +196,7 @@ curl -X POST http://localhost:8000/query \
 1. **Query Enhancement (Optional)** — Expand the question into multiple phrasing variants or generate a hypothetical passage via **HyDE**.
 2. **Vector + Hybrid Retrieval** — Firestore's `find_nearest()` performs cosine K-NN search, optionally scoped to an active `source_filter` and fused with **BM25** keyword scores (`hybrid_search.py`).
 3. **Conversation Memory** — Recent turns for the `session_id` are prepended to maintain multi-turn context (switching documents in the UI rotates the backend `session_id` while preserving visible chat history).
-4. **Grounded Generation & Verification** — `gemini-3.5-flash-lite` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
+4. **Grounded Generation, Streaming & Verification** — `gemini-3.5-flash-lite` generates a citation-backed answer with live SSE token-by-token streaming in the Streamlit UI, automatic token usage logging (`token_tracker.py`), and an optional self-evaluated confidence/hallucination check.
 
 ---
 
