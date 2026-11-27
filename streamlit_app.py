@@ -28,18 +28,44 @@ with st.sidebar:
     st.divider()
 
     st.subheader("📄 Ingest a document")
-    source = st.text_input("File path or URL")
+    uploaded_file = st.file_uploader("Select a file", type=["pdf", "txt", "md"])
+    url_source = st.text_input("Or paste a URL (optional)")
     if st.button("Ingest"):
-        with st.spinner("Ingesting…"):
-            try:
-                r = requests.post(f"{API_BASE}/ingest", json={"source": source}, timeout=120)
-                data = r.json()
-                if r.ok:
-                    st.success(f"✅ {data['chunks_ingested']} chunks ingested, {data['skipped_duplicates']} skipped.")
-                else:
-                    st.error(data.get("detail", "Error"))
-            except Exception as e:
-                st.error(str(e))
+        if not uploaded_file and not url_source.strip():
+            st.warning("Please select a file or enter a URL.")
+        else:
+            with st.spinner("Ingesting…"):
+                try:
+                    if uploaded_file is not None:
+                        r = requests.post(
+                            f"{API_BASE}/ingest/upload",
+                            files={
+                                "file": (
+                                    uploaded_file.name,
+                                    uploaded_file.getvalue(),
+                                    uploaded_file.type or "application/octet-stream",
+                                )
+                            },
+                            timeout=120,
+                        )
+                    else:
+                        r = requests.post(
+                            f"{API_BASE}/ingest",
+                            json={"source": url_source.strip()},
+                            timeout=120,
+                        )
+
+                    if r.ok:
+                        data = r.json()
+                        st.success(
+                            f"✅ {data['chunks_ingested']} chunks ingested, "
+                            f"{data['skipped_duplicates']} skipped."
+                        )
+                    else:
+                        detail = r.json().get("detail", r.text) if "application/json" in r.headers.get("content-type", "") else r.text
+                        st.error(detail)
+                except Exception as e:
+                    st.error(str(e))
 
     st.divider()
     if st.button("🗑️ Clear conversation"):

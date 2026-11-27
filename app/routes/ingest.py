@@ -1,10 +1,14 @@
 """
-POST /ingest — Document ingestion endpoint.
+POST /ingest — Document ingestion endpoint (path/URL or file upload).
 """
 
+import io
 import logging
+import pathlib
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+import pypdf
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.core.config import settings
 from app.models.schemas import IngestRequest, IngestResponse
@@ -18,24 +22,59 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+def _ingest_text(text: str, source: str, collection: str) -> IngestResponse:
+    """Chunk, scrub PII, embed, and upsert extracted text into Firestore."""
+    chunks = chunk_text(text, source=source)
+    chunks = scrub_chunks(chunks)      # strip PII before embedding
+    embedded = embed_chunks(chunks)
+    result = upsert_chunks(embedded, collection=collection)
+    return IngestResponse(
+        chunks_ingested=result["inserted"],
+        collection=collection,
+        skipped_duplicates=result["skipped"],
+    )
+
+
+def _extract_uploaded_text(filename: str, raw_bytes: bytes) -> str:
+    """Extract text from uploaded PDF or plain-text bytes."""
+    suffix = pathlib.Path(filename).suffix.lower()
+    if suffix == ".pdf":
+        reader = pypdf.PdfReader(io.BytesIO(raw_bytes))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    return raw_bytes.decode("utf-8", errors="replace")
+
+
 @router.post("", response_model=IngestResponse)
 async def ingest_document(req: IngestRequest):
     collection = req.collection or settings.firestore_collection
     try:
         logger.info("Loading document: %s", req.source)
         text = load_document(req.source)
-        chunks = chunk_text(text, source=req.source)
-        chunks = scrub_chunks(chunks)      # strip PII before embedding
-        embedded = embed_chunks(chunks)
-        result = upsert_chunks(embedded, collection=collection)
-        return IngestResponse(
-            chunks_ingested=result["inserted"],
-            collection=collection,
-            skipped_duplicates=result["skipped"],
-        )
+        return _ingest_text(text, source=req.source, collection=collection)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.exception("Ingestion failed")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/upload", response_model=IngestResponse)
+async def ingest_uploaded_file(
+    file: Annotated[UploadFile, File()],
+    collection: Annotated[str | None, Form()] = None,
+):
+    target_collection = collection or settings.firestore_collection
+    filename = file.filename or "uploaded_document"
+    try:
+        logger.info("Ingesting uploaded file: %s", filename)
+        raw_bytes = await file.read()
+        text = _extract_uploaded_text(filename, raw_bytes)
+        if not text.strip():
+            raise HTTPException(status_code=400, detail="Uploaded file contains no extractable text.")
+        return _ingest_text(text, source=filename, collection=target_collection)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("File upload ingestion failed")
         raise HTTPException(status_code=500, detail=str(e))
 

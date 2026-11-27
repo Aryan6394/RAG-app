@@ -44,6 +44,18 @@ def test_ingest(mock_upsert, mock_embed, mock_chunk, mock_load):
     assert resp.json()["chunks_ingested"] == 3
 
 
+@patch("app.routes.ingest.chunk_text", return_value=[])
+@patch("app.routes.ingest.embed_chunks", return_value=[])
+@patch("app.routes.ingest.upsert_chunks", return_value={"inserted": 2, "skipped": 0})
+def test_ingest_upload(mock_upsert, mock_embed, mock_chunk):
+    resp = client.post(
+        "/ingest/upload",
+        files={"file": ("notes.txt", b"Hello RAG world!", "text/plain")},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["chunks_ingested"] == 2
+
+
 @patch("app.routes.chat.embed_query", return_value=[0.1] * 768)
 @patch("app.routes.chat.retrieve_chunks", return_value=[
     {"content": "Firestore supports vector search.", "source": "doc.pdf", "chunk_index": 0, "score": 0.91}
