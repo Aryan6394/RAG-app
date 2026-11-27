@@ -69,7 +69,7 @@ if "session_id" not in st.session_state:
 
 # ── Chat header ───────────────────────────────────────────────────────────────
 st.title("🔍 RAG App — Firestore + Gemini")
-st.caption(f"Session `{st.session_state.session_id[:8]}…` · Model: gemini-2.5-flash · Store: Firestore")
+st.caption(f"Session `{st.session_state.session_id[:8]}…` · Model: gemini-3.8-flash · Store: Firestore")
 
 # ── Render history ────────────────────────────────────────────────────────────
 for msg in st.session_state.messages:
@@ -116,14 +116,17 @@ if prompt := st.chat_input("Ask anything about your documents…"):
                 },
                 timeout=60,
             ) as r:
-                data = r.json()
-                full_answer = data.get("answer", "")
-                sources = data.get("sources", [])
-                warning = data.get("warning")
-                confidence_val = data.get("confidence")
+                if not r.ok:
+                    full_answer = f"❌ API Error ({r.status_code}): {r.text}"
+                else:
+                    data = r.json()
+                    full_answer = data.get("answer", "")
+                    sources = data.get("sources", [])
+                    warning = data.get("warning")
+                    confidence_val = data.get("confidence")
 
-                if data.get("query_variants"):
-                    st.caption(f"🔄 Query variants: {' | '.join(data['query_variants'])}")
+                    if data.get("query_variants"):
+                        st.caption(f"🔄 Query variants: {' | '.join(data['query_variants'])}")
 
         except Exception as e:
             full_answer = f"❌ Error connecting to API: {e}"

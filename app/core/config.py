@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     # Gemini
     gemini_api_key: str = ""
     embedding_model: str = "models/gemini-embedding-001"
-    generation_model: str = "gemini-2.5-flash"
+    generation_model: str = "gemini-3.8-flash"
 
     # GCP / Firestore
     gcp_project_id: str = ""

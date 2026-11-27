@@ -36,7 +36,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 | 💬 **Conversational Memory** | Multi-turn `/chat` endpoint with per-session history and optional Firestore persistence |
 | 🛡️ **Confidence & PII Guard** | Self-evaluating hallucination/grounding check + regex PII scrubbing (emails, phones, PAN, Aadhaar, SSN, cards) |
 | 📄 **Document Ingestion** | Automated loading (PDF, TXT, MD, URL), recursive chunking, SHA-256 deduplication, and batch embedding |
-| 🤖 **Gemini Integration** | `gemini-2.5-flash` for generation + `gemini-embedding-001` for embeddings (100% free tier) |
+| 🤖 **Gemini Integration** | `gemini-3.8-flash` for generation + `gemini-embedding-001` for embeddings (100% free tier) |
 | 🔥 **Firestore Vector Store** | No separate vector DB — Firestore handles metadata, vectors, feedback, and sessions natively |
 | 🎨 **Streamlit Chat UI** | Interactive web UI with document upload, feature toggles, confidence badges, and 👍/👎 feedback |
 | 📊 **Analytics & Feedback** | Token usage tracking (`/analytics`) and user feedback stats (`/feedback/stats`) |
@@ -69,7 +69,7 @@ The entire pipeline was deployed and iteratively debugged using **Model Context 
 │  └──────────┘    └─────────────┘    └──────────┬───────────┘   │
 │                                                 │               │
 │                                      ┌──────────▼───────────┐  │
-│                                      │  Gemini 2.5 Flash    │  │
+│                                      │  Gemini 3.8 Flash    │  │
 │                                      │  (grounded answer    │  │
 │                                      │   + citations)       │  │
 │                                      └──────────────────────┘  │
@@ -88,7 +88,7 @@ flowchart LR
         E[User Query] --> F["Gemini\ngemini-embedding-001"]
         F --> G[Firestore\nfindNearest K-NN]
         G --> H[Top-K Chunks\n+ Scores]
-        H --> I["Gemini 2.5 Flash\nGrounded Answer"]
+        H --> I["Gemini 3.8 Flash\nGrounded Answer"]
         I --> J[Streaming\nResponse + Citations]
     end
 
@@ -136,7 +136,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 GCP_PROJECT_ID=your-gcp-project-id
 FIRESTORE_COLLECTION=rag_documents
 EMBEDDING_MODEL=models/gemini-embedding-001
-GENERATION_MODEL=gemini-2.5-flash
+GENERATION_MODEL=gemini-3.8-flash
 CHUNK_SIZE=800
 CHUNK_OVERLAP=100
 TOP_K=5
@@ -196,7 +196,7 @@ curl -X POST http://localhost:8000/query \
 1. **Query Enhancement (Optional)** — Expand the question into multiple phrasing variants or generate a hypothetical passage via **HyDE**.
 2. **Vector + Hybrid Retrieval** — Firestore's `find_nearest()` performs cosine K-NN search, optionally fused with **BM25** keyword scores (`hybrid_search.py`).
 3. **Conversation Memory** — Recent turns for the `session_id` are prepended to maintain multi-turn context.
-4. **Grounded Generation & Verification** — `gemini-2.5-flash` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
+4. **Grounded Generation & Verification** — `gemini-3.8-flash` generates a citation-backed answer (with optional SSE streaming and a self-evaluated confidence/hallucination check).
 
 ---
 
@@ -388,7 +388,7 @@ pytest tests/ -v --cov=app --cov-report=term-missing
 
 | Layer | Technology |
 |---|---|
-| **LLM** | Google Gemini 2.5 Flash (free tier) |
+| **LLM** | Google Gemini 3.8 Flash (free tier) |
 | **Embeddings** | Google `gemini-embedding-001` (768-dim) |
 | **Vector Store** | Google Cloud Firestore (native vector search) |
 | **Keyword Search** | `rank-bm25` (BM25Okapi) |
