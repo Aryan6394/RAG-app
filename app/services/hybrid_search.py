@@ -32,6 +32,7 @@ def hybrid_search(
     top_k: int = 5,
     alpha: float = 0.5,          # 0 = pure BM25, 1 = pure vector
     collection: str | None = None,
+    source_filter: str | None = None,
 ) -> list[dict]:
     """
     Reciprocal Rank Fusion of BM25 + vector results.
@@ -39,6 +40,8 @@ def hybrid_search(
     """
     col = collection or settings.firestore_collection
     all_chunks = _fetch_all_chunks(col)
+    if source_filter:
+        all_chunks = [c for c in all_chunks if c.get("source") == source_filter]
     if not all_chunks:
         return vector_results
 

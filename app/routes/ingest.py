@@ -11,6 +11,7 @@ import pypdf
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.core.config import settings
+from app.core.firestore_client import get_db
 from app.models.schemas import IngestRequest, IngestResponse
 from app.services.chunker import chunk_text
 from app.services.embedder import embed_chunks
@@ -77,4 +78,28 @@ async def ingest_uploaded_file(
     except Exception as e:
         logger.exception("File upload ingestion failed")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/sources")
+async def list_sources(collection: str | None = None):
+    """List distinct document sources currently stored in Firestore."""
+    target = collection or settings.firestore_collection
+    db = get_db()
+    sources = sorted({doc.to_dict().get("source", "unknown") for doc in db.collection(target).stream()})
+    return {"sources": sources}
+
+
+@router.delete("/sources")
+async def delete_sources(source: str | None = None, collection: str | None = None):
+    """Delete documents for a specific source, or all documents if source is omitted."""
+    target = collection or settings.firestore_collection
+    db = get_db()
+    col_ref = db.collection(target)
+    query = col_ref.where("source", "==", source) if source else col_ref
+    deleted = 0
+    for doc in query.stream():
+        doc.reference.delete()
+        deleted += 1
+    logger.info("Deleted %d chunks (source=%s)", deleted, source or "ALL")
+    return {"deleted": deleted, "source": source or "ALL"}
 

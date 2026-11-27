@@ -56,6 +56,25 @@ def test_ingest_upload(mock_upsert, mock_embed, mock_chunk):
     assert resp.json()["chunks_ingested"] == 2
 
 
+@patch("app.routes.ingest.get_db")
+def test_list_and_delete_sources(mock_db):
+    doc1 = MagicMock()
+    doc1.to_dict.return_value = {"source": "a.pdf"}
+    doc2 = MagicMock()
+    doc2.to_dict.return_value = {"source": "b.txt"}
+    mock_col = MagicMock()
+    mock_col.stream.return_value = [doc1, doc2]
+    mock_db.return_value.collection.return_value = mock_col
+
+    ls = client.get("/ingest/sources")
+    assert ls.status_code == 200
+    assert ls.json()["sources"] == ["a.pdf", "b.txt"]
+
+    dl = client.delete("/ingest/sources")
+    assert dl.status_code == 200
+    assert dl.json()["deleted"] == 2
+
+
 @patch("app.routes.chat.embed_query", return_value=[0.1] * 768)
 @patch("app.routes.chat.retrieve_chunks", return_value=[
     {"content": "Firestore supports vector search.", "source": "doc.pdf", "chunk_index": 0, "score": 0.91}

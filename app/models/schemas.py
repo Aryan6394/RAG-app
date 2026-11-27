@@ -41,6 +41,7 @@ class QueryResponse(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=3)
     session_id: str | None = Field(None, description="Conversation session ID.")
+    source_filter: str | None = Field(None, description="Optional filename/source to restrict retrieval.")
     top_k: int | None = Field(5, ge=1, le=20)
     stream: bool | None = False
     use_hyde: bool | None = Field(False, description="Use HyDE for embedding.")

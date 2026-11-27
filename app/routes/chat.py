@@ -47,16 +47,24 @@ async def chat(req: ChatRequest):
     all_chunks = []
     for variant in variants:
         v_vec = embed_query(variant) if variant != req.question else query_vec
-        for chunk in retrieve_chunks(v_vec, top_k=req.top_k or settings.top_k):
+        for chunk in retrieve_chunks(
+            v_vec,
+            top_k=req.top_k or settings.top_k,
+            source_filter=req.source_filter,
+        ):
             key = f"{chunk['source']}_{chunk['chunk_index']}"
             if key not in seen_keys:
                 seen_keys.add(key)
                 all_chunks.append(chunk)
 
     # 5. Hybrid re-ranking (BM25 + vector)
-    if req.hybrid and all_chunks:
+    if req.hybrid and (all_chunks or req.source_filter):
         all_chunks = hybrid_search.hybrid_search(
-            req.question, query_vec, all_chunks, top_k=req.top_k or settings.top_k
+            req.question,
+            query_vec,
+            all_chunks,
+            top_k=req.top_k or settings.top_k,
+            source_filter=req.source_filter,
         )
 
     # 6. Generate answer (with history context)

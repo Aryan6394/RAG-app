@@ -57,15 +57,49 @@ with st.sidebar:
 
                     if r.ok:
                         data = r.json()
+                        target_name = uploaded_file.name if uploaded_file is not None else url_source.strip()
+                        st.session_state["active_source"] = target_name
+                        st.session_state.messages = []
+                        st.session_state.session_id = str(uuid.uuid4())
                         st.success(
                             f"✅ {data['chunks_ingested']} chunks ingested, "
-                            f"{data['skipped_duplicates']} skipped."
+                            f"{data['skipped_duplicates']} skipped. Active: `{target_name}`"
                         )
+                        st.rerun()
                     else:
                         detail = r.json().get("detail", r.text) if "application/json" in r.headers.get("content-type", "") else r.text
                         st.error(detail)
                 except Exception as e:
                     st.error(str(e))
+
+    st.divider()
+    st.subheader("📌 Active document")
+    try:
+        doc_sources = requests.get(f"{API_BASE}/ingest/sources", timeout=5).json().get("sources", [])
+    except Exception:
+        doc_sources = []
+
+    options = ["All documents", *doc_sources]
+    default_source = st.session_state.get("active_source", "All documents")
+    if default_source not in options:
+        default_source = "All documents"
+    selected_source = st.selectbox(
+        "Scope answers to:",
+        options,
+        index=options.index(default_source),
+    )
+    st.session_state["active_source"] = selected_source
+
+    if st.button("🗑️ Clear all documents"):
+        try:
+            requests.delete(f"{API_BASE}/ingest/sources", timeout=15)
+            st.session_state["active_source"] = "All documents"
+            st.session_state.messages = []
+            st.session_state.session_id = str(uuid.uuid4())
+            st.success("All documents cleared.")
+            st.rerun()
+        except Exception as e:
+            st.error(str(e))
 
     st.divider()
     if st.button("🗑️ Clear conversation"):
@@ -133,6 +167,7 @@ if prompt := st.chat_input("Ask anything about your documents…"):
                 json={
                     "question": prompt,
                     "session_id": st.session_state.session_id,
+                    "source_filter": None if st.session_state.get("active_source", "All documents") == "All documents" else st.session_state["active_source"],
                     "top_k": top_k,
                     "stream": False,
                     "use_hyde": use_hyde,
