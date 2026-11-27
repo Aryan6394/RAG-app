@@ -61,7 +61,7 @@ with st.sidebar:
                         data = r.json()
                         target_name = uploaded_file.name if uploaded_file is not None else url_source.strip()
                         st.session_state["active_source"] = target_name
-                        st.session_state.messages = []
+                        st.session_state["prev_source"] = target_name
                         st.session_state.session_id = str(uuid.uuid4())
                         st.success(
                             f"✅ {data['chunks_ingested']} chunks ingested, "
@@ -90,6 +90,9 @@ with st.sidebar:
         options,
         index=options.index(default_source),
     )
+    if selected_source != st.session_state.get("prev_source", default_source):
+        st.session_state.session_id = str(uuid.uuid4())
+        st.session_state["prev_source"] = selected_source
     st.session_state["active_source"] = selected_source
 
     if st.button("🗑️ Clear all documents"):
